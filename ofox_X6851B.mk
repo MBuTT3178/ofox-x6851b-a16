@@ -3,7 +3,7 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/base.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
 
 # Inherit some common OrangeFox stuff.
-$(call inherit-product, vendor/orangefox/config/common.mk)
+$(call inherit-product, vendor/twrp/config/common.mk)
 
 $(call inherit-product, device/infinix/X6851B/device.mk)
 

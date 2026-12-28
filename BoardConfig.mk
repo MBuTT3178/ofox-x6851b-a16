@@ -45,6 +45,7 @@ BOARD_DTB_OFFSET         := 0x47c80000
 TARGET_NO_KERNEL := true
 BOARD_KERNEL_IMAGE_NAME := Image
 TARGET_PREBUILT_DTB := $(DEVICE_PATH)/prebuilt/dtb/x6851b.dtb
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/system/etc/recovery.fstab
 
 # CMDLINE — stock vendor_boot cmdline area (kernel cmdline comes from boot/LK)
 BOARD_KERNEL_CMDLINE := bootopt=64S3,32N2,64N2 bootconfig

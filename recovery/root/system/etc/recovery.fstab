@@ -1,0 +1,78 @@
+# X6851B recovery.fstab (OrangeFox A16 scratch build)
+# Derived from stock A16 vendor_boot frag1 system/etc/recovery.fstab (8,334 B)
+# and fstab.mt6855. AVB flags removed; recovery mounts logical partitions via
+# slotselect without AVB verification (Fenrir LK handles boot auth).
+# <src>                                 <mnt_point>         <type>  <mnt_flags and options>                                                    <fs_mgr_flags>
+
+# Logical partitions in super (A/B, Virtual A/B) — erofs primary, ext4 fallback
+system        /system           erofs   ro                                              wait,slotselect,logical,first_stage_mount
+system        /system           ext4    ro                                              wait,slotselect,logical,first_stage_mount
+vendor        /vendor           erofs   ro                                              wait,slotselect,logical,first_stage_mount
+vendor        /vendor           ext4    ro                                              wait,slotselect,logical,first_stage_mount
+product       /product          erofs   ro                                              wait,slotselect,logical,first_stage_mount
+product       /product          ext4    ro                                              wait,slotselect,logical,first_stage_mount
+system_ext    /system_ext       erofs   ro                                              wait,slotselect,logical,first_stage_mount
+system_ext    /system_ext       ext4    ro                                              wait,slotselect,logical,first_stage_mount
+odm           /odm              erofs   ro                                              wait,slotselect,logical,first_stage_mount
+odm           /odm              ext4    ro                                              wait,slotselect,logical,first_stage_mount
+vendor_dlkm   /vendor_dlkm      erofs   ro                                              wait,slotselect,logical,first_stage_mount
+vendor_dlkm   /vendor_dlkm      ext4    ro                                              wait,slotselect,logical,first_stage_mount
+odm_dlkm      /odm_dlkm         erofs   ro                                              wait,slotselect,logical,first_stage_mount
+odm_dlkm      /odm_dlkm         ext4    ro                                              wait,slotselect,logical,first_stage_mount
+system_dlkm   /system_dlkm      erofs   ro                                              wait,slotselect,logical,first_stage_mount
+system_dlkm   /system_dlkm      ext4    ro                                              wait,slotselect,logical,first_stage_mount
+
+# metadata — f2fs, first-stage mount, formattable
+/dev/block/by-name/metadata /metadata f2fs noatime,nosuid,nodev,discard wait,formattable,first_stage_mount
+
+# userdata — FBE v2 + metadata encryption (keydirectory on /metadata), stock fstab.mt6855 options.
+# x6851b_prepdecrypt.sh sets crypto.ready=1 after reading release/SPL from build.props.
+/dev/block/by-name/userdata /data f2fs noatime,nosuid,nodev,gc_merge,discard,noflush_merge,fsync_mode=nobarrier,reserve_root=134217,resgid=1065,atgc,age_extent_cache,inlinecrypt wait,check,formattable,quota,latemount,resize,reservedsize=128m,checkpoint=fs,fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized,keydirectory=/metadata/vold/metadata_encryption,fsverity
+
+# Transsion logical partitions (ro, bind-mounted where needed)
+tr_region     /tr_region        erofs   ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_region     /tr_region        ext4    ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_company    /tr_company       erofs   ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_company    /tr_company       ext4    ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_carrier    /tr_carrier       erofs   ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_carrier    /tr_carrier       ext4    ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_product    /tr_product       erofs   ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_product    /tr_product       ext4    ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_preload    /tr_preload       erofs   ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_preload    /tr_preload       ext4    ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_overlayfs  /tr_overlayfs     erofs   ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_overlayfs  /tr_overlayfs     ext4    ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_misc       /tr_misc          erofs   ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_misc       /tr_misc          ext4    ro                                              wait,slotselect,logical,first_stage_mount,nofail
+
+tr_manifest   /mnt/vendor/tr_manifest erofs ro                                            wait,slotselect,logical,first_stage_mount
+tr_manifest   /mnt/vendor/tr_manifest ext4 ro                                            wait,slotselect,logical,first_stage_mount
+/mnt/vendor/tr_manifest /tr_manifest none ro,bind                                        wait,nofail
+
+# Tranfs
+/dev/block/by-name/tranfs /tranfs ext4 noatime,nosuid,nodev,noauto_da_alloc,discard wait,check,formattable,nofail,first_stage_mount
+
+# Protect / NV / NVRAM / persist (vendor-provided block devices)
+/dev/block/by-name/protect1 /mnt/vendor/protect_f ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable
+/dev/block/by-name/protect2 /mnt/vendor/protect_s ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable
+/dev/block/by-name/nvdata /mnt/vendor/nvdata ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable
+/dev/block/by-name/nvcfg /mnt/vendor/nvcfg ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable
+/dev/block/by-name/persist /mnt/vendor/persist ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable
+
+# Removable storage
+/devices/platform/soc/11240000.mmc* auto auto defaults voldmanaged=sdcard1:auto
+/devices/platform/soc/mt_usb* auto vfat defaults voldmanaged=usbotg:auto
+
+# Misc / bootloader / FRPC / etc.
+/dev/block/by-name/misc /misc emmc defaults defaults
+/dev/block/by-name/nvram /nvram emmc defaults defaults
+/dev/block/by-name/proinfo /proinfo emmc defaults defaults
+/dev/block/by-name/lk /bootloader emmc defaults defaults
+/dev/block/by-name/misc /misc emmc defaults defaults
+
+# Boot-related physical partitions (active-slot symlinks provided by
+# x6851b_slot_symlinks.sh on fs; twrp.flags lists backup/image flags)
+/dev/block/by-name/boot /boot emmc defaults first_stage_mount,nofail,slotselect
+/dev/block/by-name/vendor_boot /vendor_boot emmc defaults slotselect
+/dev/block/by-name/dtbo /dtbo emmc defaults slotselect
+/dev/block/by-name/init_boot /init_boot emmc defaults slotselect

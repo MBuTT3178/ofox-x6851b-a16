@@ -1,0 +1,11 @@
+# hwservicemanager is disabled on X6851B recovery (all needed HALs are AIDL:
+# BootControl, KeyMint 3.0, Gatekeeper, Trustonic TEE). Leaving it disabled
+# avoids 10-second shutdown spam in logcat. OrangeFox installs a default
+# hwservicemanager.rc with `on init start hwservicemanager`; this empty
+# override (same path) suppresses that start.
+service hwservicemanager /system/bin/hwservicemanager
+    user root
+    group root
+    onrestart setprop hwservicemanager.ready false
+    disabled
+    seclabel u:r:recovery:s0

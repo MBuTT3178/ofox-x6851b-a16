@@ -1,0 +1,5 @@
+# Neutralized: OrangeFox main init.rc already defines `service recovery`
+# (default class, started by `on boot` `class_start default`). The
+# TARGET_ROOT_OUT copy from bootable/recovery (init.recovery.service22.rc)
+# would redefine it and cause a duplicate-service error at init parse time.
+# This comment-only file overwrites it at Makefile line 2881.

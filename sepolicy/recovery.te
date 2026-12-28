@@ -1,0 +1,18 @@
+# Bring-up: keep the recovery domain permissive until a proper policy is written
+# (eng builds only). androidboot.selinux cannot be injected via vendor cmdline
+# on this device because LK drops the vendor bootconfig section.
+recovery_only(`
+  permissive recovery;
+  permissive init;
+  permissive adbd;
+  permissive fastbootd;
+  permissive charger;
+  permissive logd;
+  permissive ueventd;
+  allow kernel unlabeled:file rw_file_perms;
+  allow kernel tmpfs:file { read };
+  allow kernel recovery:fd { use };
+  allow unlabeled unlabeled:filesystem associate;
+  allow vendor_init rootfs:dir read;
+  allow logd rootfs:file { entrypoint };
+')

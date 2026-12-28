@@ -1,0 +1,51 @@
+# X6851B recovery USB (ConfigFS, musb-hdrc UDC).
+#
+# TW_EXCLUDE_DEFAULT_USB_INIT := true skips OrangeFox's default
+# init.recovery.usb.rc (legacy android_usb only). This file replaces it.
+#
+# adb comes up on `fs` (eng build: ro.debuggable=1 -> sys.usb.config=adb),
+# before TWRP itself starts, without authorization (ro.adb.secure=0).
+# The ConfigFS gadget (g1, ffs.adb, ffs.fastboot) is created by main init.rc
+# on fs && sys.usb.configfs=1; our init.recovery.mt6855.rc sets configfs=1.
+# MTP is excluded for first bring-up (TW_EXCLUDE_MTP := true); adb-first bind
+# uses 0x${ro.recovery.usb.adb.pid}, then mtp,adb uses 0x4EE2 if MTP is added
+# later (degas/selene pattern).
+
+# ── Legacy android_usb triggers ── guarded by configfs=0 so they never fire
+# on MT6855 (which uses ConfigFS g1 gadget).
+on fs && property:sys.usb.configfs=0
+    write /sys/class/android_usb/android0/enable 0
+    write /sys/class/android_usb/android0/idVendor 18D1
+    write /sys/class/android_usb/android0/idProduct D001
+    write /sys/class/android_usb/android0/f_ffs/aliases adb
+    write /sys/class/android_usb/android0/functions adb
+    write /sys/class/android_usb/android0/iManufacturer ${ro.product.manufacturer}
+    write /sys/class/android_usb/android0/iProduct ${ro.product.model}
+    write /sys/class/android_usb/android0/iSerial ${ro.serialno}
+
+on property:sys.usb.config=none && property:sys.usb.configfs=0
+    write /sys/class/android_usb/android0/enable 0
+    write /sys/class/android_usb/android0/bDeviceClass 0
+
+on property:sys.usb.config=adb && property:sys.usb.configfs=0
+    write /sys/class/android_usb/android0/enable 0
+    write /sys/class/android_usb/android0/functions ${sys.usb.config}
+    write /sys/class/android_usb/android0/enable ${service.adb.root}
+    start adbd
+
+# ── ConfigFS adb-first bind ──
+on property:sys.usb.config=adb && property:sys.usb.ffs.ready=1 && property:sys.usb.configfs=1
+    write /config/usb_gadget/g1/idProduct 0x${ro.recovery.usb.adb.pid}
+    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "adb"
+    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f1
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state ${sys.usb.config}
+
+# ── ConfigFS mtp,adb bind (enabled later when MTP is debugged) ──
+on property:sys.usb.config=mtp,adb && property:sys.usb.ffs.ready=1 && property:sys.usb.ffs.mtp.ready=1 && property:sys.usb.configfs=1
+    write /config/usb_gadget/g1/idProduct 0x4EE2
+    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mtp,adb"
+    symlink /config/usb_gadget/g1/functions/ffs.mtp /config/usb_gadget/g1/configs/b.1/f1
+    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state ${sys.usb.config}

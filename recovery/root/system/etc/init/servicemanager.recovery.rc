@@ -1,0 +1,7 @@
+# Neutralized: stock frag0 system/etc/init/servicemanager.recovery.rc defines
+# `service servicemanager` with seclabel u:r:servicemanager:s0 and
+# `onrestart setprop servicemanager.ready false`, conflicting with OrangeFox's
+# servicemanager.rc (seclabel u:r:recovery:s0). This empty file overwrites the
+# stock copy at the same path via Makefile line 2881.
+# OrangeFox servicemanager.rc (system/etc/init/servicemanager.rc) is the one
+# used; it is auto-started via `on init start servicemanager`.

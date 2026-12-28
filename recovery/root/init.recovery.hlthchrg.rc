@@ -1,0 +1,6 @@
+# Neutralized: OrangeFox etc/Android.mk installs init.recovery.hlthchrg.rc
+# (from init.recovery.hlthchrg26.rc: `service charger /charger -r`) to
+# TARGET_ROOT_OUT, which then lands in TARGET_RECOVERY_ROOT_OUT before our
+# device root overlay. This comment-only file overwrites it at Makefile line
+# 2881 so the duplicate `service charger` from OrangeFox main init.rc
+# (critical, defined there) is not redefined.

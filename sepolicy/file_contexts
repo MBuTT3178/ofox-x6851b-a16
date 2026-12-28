@@ -1,0 +1,3 @@
+# Stock frag0 has /system/bin/mtk_plpath_utils but no /system_ext/bin/mtk_plpath_utils.
+# Our init.recovery.mt6855.rc execs /system/bin/mtk_plpath_utils explicitly; label it.
+/system/bin/mtk_plpath_utils u:object_r:system_file:s0

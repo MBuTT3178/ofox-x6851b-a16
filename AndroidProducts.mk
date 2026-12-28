@@ -1,0 +1,5 @@
+PRODUCT_MAKEFILES := \
+    $(LOCAL_DIR)/ofox_X6851B.mk
+
+COMMON_LUNCH_CHOICES := \
+    ofox_X6851B-bp2a-eng

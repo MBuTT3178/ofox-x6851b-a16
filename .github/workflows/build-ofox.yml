@@ -1,0 +1,215 @@
+name: Build OrangeFox X6851B (A16)
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_branch:
+        description: OrangeFox manifest branch
+        required: true
+        default: fox_16.0
+        type: string
+      rom_name:
+        description: Short name used in the artifact name
+        required: true
+        default: x6851b-a16
+        type: string
+      vendor_boot_url:
+        description: Optional URL of a matching stock A16 vendor_boot base image for repack
+        required: false
+        type: string
+      vendor_boot_sha256:
+        description: SHA-256 of vendor_boot_url (optional)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orangefox-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    env:
+      FOX_MANIFEST_URL: https://gitlab.com/OrangeFox/Manifest.git
+      FOX_MANIFEST_BRANCH: ${{ inputs.manifest_branch }}
+      ROM_NAME: ${{ inputs.rom_name }}
+      OFOX_DIR: /home/runner/orangefox
+      DEVICE_TREE_PATH: device/infinix/X6851B
+      LUNCH_TARGET: ofox_X6851B-bp2a-eng
+      FOX_BUILD_DEVICE: X6851B
+
+    steps:
+      - name: Free runner disk space
+        shell: bash
+        run: |
+          df -h
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/.ghcup \
+            /usr/share/swift \
+            /usr/local/share/boost \
+            /usr/share/miniconda \
+            /usr/local/julia* \
+            /usr/local/share/powershell \
+            /usr/local/share/chromium \
+            /var/lib/docker || true
+          sudo apt-get clean || true
+          df -h
+
+      - name: Check out the device-tree fork
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio curl flex g++-multilib \
+            gcc-multilib git gnupg gperf imagemagick lib32ncurses-dev \
+            lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
+            libncurses5-dev libncurses-dev libssl-dev libxml2-utils lz4 \
+            pngcrush python3 rsync schedtool squashfs-tools unzip xsltproc \
+            zip zlib1g-dev
+          sudo apt-get clean
+
+      - name: Configure git & install repo
+        shell: bash
+        run: |
+          git config --global user.name "abdulmoeezgaming3178-ship-it"
+          git config --global user.email "abdulmoeezgaming3178-ship-it@users.noreply.github.com"
+          git config --global color.ui false
+          sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo \
+            -o /usr/local/bin/repo
+          sudo chmod 0755 /usr/local/bin/repo
+
+      - name: Sync OrangeFox source (fox_16.0)
+        shell: bash
+        run: |
+          mkdir -p "$OFOX_DIR"
+          cd "$OFOX_DIR"
+          repo init --depth=1 --no-repo-verify -u "$FOX_MANIFEST_URL" -b "$FOX_MANIFEST_BRANCH" </dev/null
+          repo sync -c --no-clone-bundle --no-tags --force-sync --optimized-fetch -j"$(nproc --all)"
+          df -h
+
+      - name: Install this device tree
+        shell: bash
+        run: |
+          tree="$OFOX_DIR/$DEVICE_TREE_PATH"
+          mkdir -p "$(dirname "$tree")"
+          rm -rf "$tree"
+          mkdir -p "$tree"
+          # Copy everything except .git and .github (workflow lives in this fork)
+          rsync -a --exclude .git --exclude .github \
+            "$GITHUB_WORKSPACE/" "$tree/"
+          chmod +x "$tree/recovery/root/system/bin/"*.sh \
+                   "$tree/stamp-recovery-props.sh" \
+                   "$tree/repack-stock-vendor-boot.sh"
+
+      - name: Apply device-tree patches (if any)
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree="$OFOX_DIR/$DEVICE_TREE_PATH"
+          if [ -d "$tree/patches" ]; then
+            for patch in "$tree/patches"/*.patch; do
+              [ -f "$patch" ] || continue
+              echo "applying: $(basename "$patch")"
+              patch -p1 --no-backup-if-mismatch < "$patch" || true
+            done
+          fi
+
+      - name: Free prebuilt git packfiles & enable swap before compile
+        shell: bash
+        run: |
+          find "$OFOX_DIR/.repo/project-objects" -mindepth 1 -maxdepth 2 \
+            ! -path '*/bootable*' ! -path '*/vendor*' -exec rm -rf {} + 2>/dev/null || true
+          rm -rf "$OFOX_DIR/.repo/projects/prebuilts" /opt/hostedtoolcache || true
+          sudo systemctl stop systemd-oomd 2>/dev/null || true
+          sudo swapoff -a 2>/dev/null || true
+          sudo rm -f /mnt/swapfile /swapfile || true
+          SWAP_FILE="/swapfile"
+          if [ -d /mnt ] && [ "$(df -BG --output=avail /mnt | tail -1 | tr -dc '0-9')" -ge 26 ]; then
+            SWAP_FILE="/mnt/swapfile"
+          fi
+          sudo fallocate -l 24G "$SWAP_FILE"
+          sudo chmod 600 "$SWAP_FILE"
+          sudo mkswap "$SWAP_FILE"
+          sudo swapon "$SWAP_FILE"
+          sudo sysctl -w vm.swappiness=60 2>/dev/null || true
+          free -h
+          df -h
+
+      - name: Build OrangeFox vendor_boot
+        shell: bash
+        run: |
+          set -eo pipefail
+          cd "$OFOX_DIR"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export FOX_BUILD_DEVICE=X6851B
+          export OF_MAINTAINER=Unofficial
+          export _JAVA_OPTIONS="-Xmx4g"
+          source build/envsetup.sh
+          lunch "$LUNCH_TARGET"
+          if type mka >/dev/null 2>&1; then
+            mka vendorbootimage
+          else
+            m -j"$(nproc --all)" vendorbootimage
+          fi
+          df -h
+
+      - name: Repack onto stock vendor_boot base
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree="$OFOX_DIR/$DEVICE_TREE_PATH"
+          base_img="$tree/ofox_X6851B-vendor_boot.img"
+          url='${{ inputs.vendor_boot_url }}'
+          if [ -n "$url" ]; then
+            curl -fL --retry 3 "$url" -o "$base_img"
+          elif [ -f "$GITHUB_WORKSPACE/$DEVICE_TREE_PATH/ofox_X6851B-vendor_boot.img" ]; then
+            cp "$GITHUB_WORKSPACE/$DEVICE_TREE_PATH/ofox_X6851B-vendor_boot.img" "$base_img"
+          fi
+
+          if [ -f "$base_img" ]; then
+            if [ -n '${{ inputs.vendor_boot_sha256 }}' ]; then
+              echo '${{ inputs.vendor_boot_sha256 }}  '"$base_img" | sha256sum -c -
+            fi
+            BUILD_TOP="$OFOX_DIR" \
+            MODBASE="$base_img" \
+            FRESH="$OFOX_DIR/out/target/product/X6851B/vendor_boot.img" \
+            OUTIMG="$tree/ofox_X6851B-vendor_boot-repacked.img" \
+              bash "$tree/repack-stock-vendor-boot.sh"
+          else
+            echo "No base vendor_boot provided; uploading freshly compiled out/target/product/X6851B/vendor_boot.img for local repack."
+          fi
+
+      - name: Collect outputs & checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          cp "$OFOX_DIR/out/target/product/X6851B/vendor_boot.img" \
+            "$RUNNER_TEMP/artifacts/ofox_X6851B-raw-vendor_boot.img"
+          if [ -f "$OFOX_DIR/$DEVICE_TREE_PATH/ofox_X6851B-vendor_boot-repacked.img" ]; then
+            cp "$OFOX_DIR/$DEVICE_TREE_PATH/ofox_X6851B-vendor_boot-repacked.img" \
+              "$RUNNER_TEMP/artifacts/ofox_X6851B-vendor_boot-repacked.img"
+          fi
+          (cd "$RUNNER_TEMP/artifacts" && sha256sum *.img > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Upload recovery images
+        uses: actions/upload-artifact@v4
+        with:
+          name: ofox-x6851b-${{ env.ROM_NAME }}-${{ github.run_number }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/artifacts/*
+          retention-days: 14

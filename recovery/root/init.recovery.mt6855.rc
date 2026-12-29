@@ -9,6 +9,20 @@
 # runs after and overrides to 1. Stock wrote cmode 2 under ro.debuggable=0; our
 # stamp sets ro.debuggable=1, so keep the stock block too and add an
 # unconditional cmode write so USB comes up regardless.
+import /system/etc/init/servicemanager.rc
+
+# Persistent debug logging into kernel log/pstore: mirror TWRP's /tmp/recovery.log.
+on init
+    write /tmp/recovery.log ""
+    start ofox_logpersist
+
+service ofox_logpersist /system/bin/tail -f /tmp/recovery.log
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+    stdio_to_kmsg
+
 on init
     setprop sys.usb.configfs 1
     setprop sys.usb.controller "musb-hdrc"
@@ -34,7 +48,9 @@ on fs
 
 # ── Trustonic TEE: mount persist RO, copy mcRegistry to tmpfs ──
 on fs
+    write /dev/kmsg "X6851B: tee_prep start"
     exec u:r:recovery:s0 root root -- /system/bin/x6851b_tee_prep.sh
+    write /dev/kmsg "X6851B: tee_prep done"
 
 # ── mcDriverDaemon (mobicore) ──
 service mobicore /vendor/bin/mcDriverDaemon --P1 /tmp/mcRegistry \

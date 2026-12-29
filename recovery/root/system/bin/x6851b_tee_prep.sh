@@ -32,4 +32,7 @@ fi
 umount "$PERSIST_SRC" 2>/dev/null || umount -l "$PERSIST_SRC" 2>/dev/null
 rmdir "$PERSIST_SRC" 2>/dev/null
 
+# Signal that the Trustonic TEE registry is prepared.
+resetprop ro.vendor.trustonic.ready 1 2>/dev/null || true
+
 exit 0

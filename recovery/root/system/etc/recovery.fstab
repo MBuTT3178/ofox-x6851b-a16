@@ -23,7 +23,7 @@ system_dlkm   /system_dlkm      erofs   ro                                      
 system_dlkm   /system_dlkm      ext4    ro                                              wait,slotselect,logical,first_stage_mount
 
 # metadata — f2fs, first-stage mount, formattable
-/dev/block/by-name/metadata /metadata f2fs noatime,nosuid,nodev,discard wait,formattable,first_stage_mount
+/dev/block/by-name/metadata /metadata ext4 noatime,nosuid,nodev,discard wait,formattable,first_stage_mount
 
 # userdata — FBE v2 + metadata encryption (keydirectory on /metadata), stock fstab.mt6855 options.
 # x6851b_prepdecrypt.sh sets crypto.ready=1 after reading release/SPL from build.props.

@@ -48,7 +48,7 @@ log "slot suffix '$SUF'"
 # Wait briefly for dm-linear logical partition mapper nodes if recovery just
 # created them (up to 3s).
 w=0
-while [ "$w" -lt 15 ]; do
+while [ "$w" -lt 50 ]; do
     [ -e "/dev/block/mapper/system$SUF" ] && [ -e "/dev/block/mapper/vendor$SUF" ] && break
     sleep 0.2
     w=$((w + 1))

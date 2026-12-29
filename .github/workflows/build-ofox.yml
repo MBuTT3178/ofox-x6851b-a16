@@ -121,11 +121,31 @@ jobs:
           set -euo pipefail
           tree="$OFOX_DIR/$DEVICE_TREE_PATH"
           if [ -d "$tree/patches" ]; then
-            for patch in "$tree/patches"/*.patch; do
-              [ -f "$patch" ] || continue
-              echo "applying: $(basename "$patch")"
-              patch -p1 --no-backup-if-mismatch < "$patch" || true
-            done
+            found=0
+            while IFS= read -r patch; do
+              found=1
+              rel="${patch#"$tree/patches/"}"
+              repo_rel="$(dirname "$rel")"
+              repo="$OFOX_DIR/$repo_rel"
+              if [ ! -d "$repo" ]; then
+                echo "SKIP $rel (target '$repo_rel' not present)"
+                continue
+              fi
+              if git -C "$repo" apply --reverse --check "$patch" 2>/dev/null; then
+                echo "OK (already applied) $rel"
+              elif git -C "$repo" apply --check "$patch"; then
+                git -C "$repo" apply "$patch"
+                echo "APPLIED $rel"
+              else
+                echo "ERROR: $rel does not apply cleanly to $repo_rel" >&2
+                exit 1
+              fi
+            done < <(find "$tree/patches" -type f -name '*.patch' | sort)
+            if [ "$found" -eq 0 ]; then
+              echo "No patches found under $tree/patches"
+            fi
+          else
+            echo "No patches directory in device tree"
           fi
 
       - name: Free prebuilt git packfiles & enable swap before compile

@@ -1,0 +1,12 @@
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index e0fb859..401e440 100755
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -25,6 +25,7 @@
+ #include <sys/stat.h>
+ #include <sys/vfs.h>
+ #include <unistd.h>
++#include <private/android_filesystem_config.h>
+ #include <map>
+ #include <vector>
+ #include <dirent.h>

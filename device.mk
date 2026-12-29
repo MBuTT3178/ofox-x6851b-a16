@@ -18,6 +18,13 @@ PRODUCT_PACKAGES += \
 # API
 PRODUCT_SHIPPING_API_LEVEL := 36
 
+# X6851B's Android 16 kernel uses 4 KB pages (android16-...-4k). API 36
+# defaults to enforcing 16 KB max-page-size alignment on prebuilt ELFs, which
+# rejects the legacy 4 KB-aligned TeamWin magisk-prebuilt binaries
+# (magiskboot/resetprop). They are fine on a 4 KB-page kernel, so relax the
+# check for this product.
+PRODUCT_CHECK_PREBUILT_MAX_PAGE_SIZE := false
+
 # Boot Control HAL (AIDL) — stock HAL lives in frag0 platform; recovery builds
 # its own copies under recovery/root/system/bin/hw.
 PRODUCT_PACKAGES += \

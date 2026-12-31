@@ -26,5 +26,10 @@
 /protect_f                ext4    /dev/block/by-name/protect1         flags=display="Protect_F";backup=1
 /protect_s                ext4    /dev/block/by-name/protect2         flags=display="Protect_S";backup=1
 
+# Removable storage entries are auto-created from recovery.fstab (/auto0, /auto1).
+# Keep them mountable/usable for storage but do not expose them as wipe targets.
+/auto0                    auto    auto                                flags=wipeingui=0
+/auto1                    auto    auto                                flags=wipeingui=0
+
 # Tranfs
-/tranfs                   ext4    /dev/block/by-name/tranfs           flags=display="Tranfs";backup=1;formattable
+/tranfs                   ext4    /dev/block/by-name/tranfs           flags=display="Tranfs";backup=1

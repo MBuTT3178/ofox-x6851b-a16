@@ -53,9 +53,10 @@ set_kv ro.hardware.gatekeeper=trustonic
 set_kv ro.hardware.kmsetkey=trustonic
 set_kv ro.vendor.mtk_trustonic_tee_support=1
 
-# USB VID/PIDs
-set_kv ro.recovery.usb.vid=18D1
-set_kv ro.recovery.usb.adb.pid=D001
+# USB VID/PIDs: stock MediaTek/Transsion IDs used on the verified X6851B
+# recovery; Android's default 18D1:D001 did not enumerate reliably.
+set_kv ro.recovery.usb.vid=0E8D
+set_kv ro.recovery.usb.adb.pid=201C
 set_kv ro.recovery.usb.fastboot.pid=4EE0
 
 # Do NOT set ro.hardware — it comes from bootconfig androidboot.hardware=mt6855.

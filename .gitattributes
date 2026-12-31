@@ -1,0 +1,18 @@
+# Keep text files LF on all platforms (Windows core.autocrlf=true must not
+# rewrite recovery scripts/rc files), and never apply EOL conversion to
+# binaries/ELF/firmware/registry blobs.
+* text=auto eol=lf
+
+# Binary files ? byte-exact, no CRLF conversion
+*.so binary
+*.ko binary
+*.bin binary
+*.drbin binary
+*.tlbin binary
+*.tabin binary
+*.img binary
+*.dtb binary
+*.dtbo binary
+*.elf binary
+prebuilt/** binary
+recovery/root/vendor/bin/** binary

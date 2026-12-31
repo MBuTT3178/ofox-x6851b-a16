@@ -45,9 +45,13 @@ tr_overlayfs  /tr_overlayfs     ext4    ro                                      
 tr_misc       /tr_misc          erofs   ro                                              wait,slotselect,logical,first_stage_mount,nofail
 tr_misc       /tr_misc          ext4    ro                                              wait,slotselect,logical,first_stage_mount,nofail
 
-tr_manifest   /mnt/vendor/tr_manifest erofs ro                                            wait,slotselect,logical,first_stage_mount
-tr_manifest   /mnt/vendor/tr_manifest ext4 ro                                            wait,slotselect,logical,first_stage_mount
-/mnt/vendor/tr_manifest /tr_manifest none ro,bind                                        wait,nofail
+# Mount tr_manifest directly at /tr_manifest: TWRP's logical-partition helper
+# derives the mapper name from the mount point, so a nested /mnt/vendor path
+# made it look for a non-existent mnt/vendor/tr_manifest partition. Do not add
+# the stock /mnt/vendor/tr_manifest -> /tr_manifest bind line (TWRP rejects
+# fs type 'none' with "Unknown File System").
+tr_manifest   /tr_manifest       erofs   ro                                              wait,slotselect,logical,first_stage_mount,nofail
+tr_manifest   /tr_manifest       ext4    ro                                              wait,slotselect,logical,first_stage_mount,nofail
 
 # Tranfs
 /dev/block/by-name/tranfs /tranfs ext4 noatime,nosuid,nodev,noauto_da_alloc,discard wait,check,formattable,nofail,first_stage_mount

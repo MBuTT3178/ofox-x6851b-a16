@@ -135,6 +135,11 @@ OF_NO_REFLASH_CURRENT_ORANGEFOX := 1
 OF_DONT_KEEP_LOG_HISTORY := 1
 OF_LOOP_DEVICE_ERRORS_TO_LOG := 1
 OF_ENABLE_LPTOOLS := 1
+# No torch/flashlight LED class is exposed in recovery (flashlights_tran /
+# flashlight_core have no driver bound; /sys/class/leds has no led:torch_*).
+# Disable OrangeFox's flashlight button so it never prints
+# "Flashlight file not found!" when tapped.
+OF_FLASHLIGHT_ENABLE := 0
 
 # Screen: 1080x2436, density 480
 OF_SCREEN_H := 2436

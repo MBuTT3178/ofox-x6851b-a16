@@ -4,18 +4,59 @@
 # imported rc actions, but before /system/etc/init/*.xx.rc actions of the
 # same trigger. ro.hardware=mt6855 comes from bootconfig androidboot.hardware.
 
-# ── USB: enable ConfigFS gadget (musb-hdrc UDC) ──
+# USB: enable ConfigFS gadget (musb-hdrc UDC).
 # Main OrangeFox init.rc sets sys.usb.configfs=0 in on early-init; our on init
 # runs after and overrides to 1. Stock wrote cmode 2 under ro.debuggable=0; our
 # stamp sets ro.debuggable=1, so keep the stock block too and add an
 # unconditional cmode write so USB comes up regardless.
 import /system/etc/init/servicemanager.rc
 
-# Persistent debug logging into kernel log/pstore: mirror TWRP's /tmp/recovery.log.
-on init
-    write /tmp/recovery.log ""
-    start ofox_logpersist
+# Run as early as possible (this device rc is imported near the top of init.rc,
+# so its early-init actions run before main init's own early-init actions).
+# X6851B stock A16 leaves hwservicemanager disabled (all needed HALs are AIDL:
+# BootControl, KeyMint 3.0, Gatekeeper, Trustonic TEE). Recovery's older
+# libhidlbase otherwise waits forever for hwservicemanager.ready.
+on early-init
+    write /sys/module/musb_hdrc/parameters/kernel_init_done 1
+    setprop hwservicemanager.disabled true
 
+# Permissive SELinux. This init has NO `setenforce` builtin (the old
+# `setenforce 0` rc line was silently ignored as an invalid command), and
+# ramdisk files are rootfs-labeled in this vendor_boot v4 recovery layout, so
+# enforcing policy denies exec of /system/bin/toybox and shell scripts. Write
+# selinuxfs directly, early and again after post-fs/boot in case init resets it.
+on init
+    write /sys/fs/selinux/enforce 0
+    setprop sys.usb.configfs 1
+    setprop sys.usb.controller "musb-hdrc"
+    setprop sys.usb.ffs.aio_compat 0
+
+on post-fs
+    write /sys/fs/selinux/enforce 0
+
+on boot
+    write /sys/fs/selinux/enforce 0
+
+# Stock uses cmode 1 for normal USB data (0 = charging-only). Run-9's cmode 2
+# left the UDC 'not attached'. Write cmode 1 repeatedly at each early stage.
+on fs && property:ro.debuggable=0
+    write /sys/class/udc/musb-hdrc/device/cmode 1
+    write /sys/devices/platform/soc/mt_usb/musb-hdrc/cmode 1
+
+on fs
+    write /sys/class/udc/musb-hdrc/device/cmode 1
+    write /sys/devices/platform/soc/mt_usb/musb-hdrc/cmode 1
+
+on post-fs
+    write /sys/class/udc/musb-hdrc/device/cmode 1
+    write /sys/devices/platform/soc/mt_usb/musb-hdrc/cmode 1
+
+on boot
+    write /sys/class/udc/musb-hdrc/device/cmode 1
+    write /sys/devices/platform/soc/mt_usb/musb-hdrc/cmode 1
+
+# Persistent debug logging into kernel log/pstore: mirror TWRP's /tmp/recovery.log.
+# Never truncate /tmp/recovery.log after tee_prep runs: early logs are needed.
 service ofox_logpersist /system/bin/tail -f /tmp/recovery.log
     user root
     group root
@@ -23,19 +64,29 @@ service ofox_logpersist /system/bin/tail -f /tmp/recovery.log
     disabled
     stdio_to_kmsg
 
-on init
-    setprop sys.usb.configfs 1
-    setprop sys.usb.controller "musb-hdrc"
-    setprop sys.usb.ffs.aio_compat 0
+# Dump recovery.log + getprop + ps + USB/TEE state + dmesg + logcat to expdb
+# (and misc tail fallback) every 2 s so everything survives a hang.
+service x6851b_logdump /system/bin/sh /system/bin/x6851b_logdump.sh
+    user root
+    group root
+    disabled
+    seclabel u:r:recovery:s0
 
-on fs && property:ro.debuggable=0
-    write /sys/class/udc/musb-hdrc/device/cmode 2
+# Clear the early recovery BCB once (logdump also clears it periodically after
+# uptime 6 s because TWRP rewrites it during startup).
+service x6851b_clear_bcb /system/bin/sh /system/bin/x6851b_clear_bcb.sh
+    user root
+    group root
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
 
-on fs
-    # Unconditional cmode write (recovery may run with ro.debuggable=1).
-    write /sys/class/udc/musb-hdrc/device/cmode 2
+on post-fs
+    start ofox_logpersist
+    start x6851b_logdump
+    start x6851b_clear_bcb
 
-# ── Active-slot symlinks (by-name/boot, vendor_boot, etc.) for both slots ──
+# Active-slot symlinks (by-name/boot, vendor_boot, etc.) for both slots.
 service x6851b_slot_symlinks /system/bin/sh /system/bin/x6851b_slot_symlinks.sh
     user root
     group root
@@ -46,13 +97,19 @@ service x6851b_slot_symlinks /system/bin/sh /system/bin/x6851b_slot_symlinks.sh
 on fs
     start x6851b_slot_symlinks
 
-# ── Trustonic TEE: mount persist RO, copy mcRegistry to tmpfs ──
-on fs
-    write /dev/kmsg "X6851B: tee_prep start"
-    exec u:r:recovery:s0 root root -- /system/bin/x6851b_tee_prep.sh
-    write /dev/kmsg "X6851B: tee_prep done"
+# Trustonic TEE: mount persist RO, copy mcRegistry to tmpfs. Run as a service
+# (direct exec of rootfs scripts is denied under enforcing SELinux).
+service x6851b_tee_prep /system/bin/sh /system/bin/x6851b_tee_prep.sh
+    user root
+    group root
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
 
-# ── mcDriverDaemon (mobicore) ──
+on fs
+    start x6851b_tee_prep
+
+# mcDriverDaemon (mobicore).
 service mobicore /vendor/bin/mcDriverDaemon --P1 /tmp/mcRegistry \
         -r /vendor/app/mcRegistry/020f0000000000000000000000000000.drbin \
         -r /vendor/app/mcRegistry/05070000000000000000000000000000.drbin \
@@ -62,23 +119,20 @@ service mobicore /vendor/bin/mcDriverDaemon --P1 /tmp/mcRegistry \
         -r /vendor/app/mcRegistry/07170000000000000000000000000000.drbin \
         -r /vendor/app/mcRegistry/07210000000000000000000000000000.drbin \
         -r /vendor/app/mcRegistry/08050000000000000000000000003419.drbin \
-        -r /vendor/app/mcRegistry/5020170115e016302017012521300000.drbin
+        -r /vendor/app/mcRegistry/5020170115e016302017012521300000.drbin \
+        -r /vendor/app/mcRegistry/40188311faf343488db888ad39496f9a.drbin
     user system
     group system
     setenv LD_LIBRARY_PATH /vendor/lib64:/system/lib64
     disabled
-    oneshot
     seclabel u:r:recovery:s0
 
-on property:init.svc.mobicore=running
-    exec u:r:recovery:s0 root root -- /system/bin/sleep 1
-
-# ── TEE services (all disabled, started only after crypto.ready=1 &&
-#     ro.vendor.trustonic.ready=true) ──
+# TEE HAL services (disabled; started once mcDriverDaemon sets
+# ro.vendor.trustonic.ready=true, matching stock trustonic.rc semantics).
 service vendor.gatekeeper-default /vendor/bin/hw/android.hardware.gatekeeper-service.trustonic
     class early_hal
     user system
-    setenv LD_LIBRARY_PATH /vendor/lib64:/system/lib64
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64
     disabled
     seclabel u:r:recovery:s0
 
@@ -86,7 +140,7 @@ service vendor.keymint-trustonic /vendor/bin/hw/android.hardware.security.keymin
     class early_hal
     user system
     group system
-    setenv LD_LIBRARY_PATH /vendor/lib64:/system/lib64
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64
     disabled
     seclabel u:r:recovery:s0
 
@@ -97,13 +151,17 @@ service tee-service /vendor/bin/hw/vendor.trustonic.tee-service
     class hal
     user system
     group system
-    setenv LD_LIBRARY_PATH /vendor/lib64:/system/lib64
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64
     disabled
     seclabel u:r:recovery:s0
 
-# Start TEE stack once both the TEE daemon reports ready and crypto is prepared.
-on property:crypto.ready=1 && property:ro.vendor.trustonic.ready=true
+# Start mcDriverDaemon once prepdecrypt has reported crypto.ready=1. The
+# daemon itself sets ro.vendor.trustonic.ready=true (NOT =1) when TEE is up.
+on property:crypto.ready=1
     start mobicore
+
+# Stock trustonic.rc/gatekeeper rc use `ro.vendor.trustonic.ready=true`.
+on property:ro.vendor.trustonic.ready=true
     start tee-service
     start vendor.keymint-trustonic
     start vendor.gatekeeper-default
@@ -121,7 +179,7 @@ on property:twrp.all.users.decrypted=true
     stop vendor.gatekeeper-default
     stop mobicore
 
-# ── FBE/metadata decryption prep ──
+# FBE/metadata decryption prep.
 # Triggered by ro.crypto.state=encrypted (stamped in prop.default). Waits for
 # /dev/block/mapper/system_a / vendor_a, mounts ro, reads release/SPL from
 # build.props, sets them via resetprop (fail-closed), then crypto.ready=1.
@@ -135,9 +193,6 @@ service x6851b_prepdecrypt /system/bin/sh /system/bin/x6851b_prepdecrypt.sh
 on property:ro.crypto.state=encrypted
     start x6851b_prepdecrypt
 
-# ── mtk_plpath_utils ──
-# Stock frag0 mtk-plpath-utils.rc starts mtk.plpath.utils.link which tries
-# /system_ext/bin/mtk_plpath_utils (absent in stock frag0; only /system/bin
-# exists). Exec it explicitly on boot so the platform path link service runs.
+# mtk_plpath_utils (stock frag0 rc only tries /system_ext/bin which is absent).
 on boot
     exec u:r:update_engine:s0 root root -- /system/bin/mtk_plpath_utils

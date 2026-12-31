@@ -242,7 +242,10 @@ with tempfile.TemporaryDirectory(prefix="x6851b_repack_") as td:
     if new_end > limit:
         raise SystemExit(f"ERROR: Image overflows 64 MiB vendor_boot by {new_end - limit} bytes!")
 
-    out_len = 67108864 if has_avbf else new_end
+    # Preserve the exact 64 MiB padded image size (also for patched bases
+    # without an AVB footer, so trailing bytes from the previous image are
+    # fully overwritten when flashing).
+    out_len = len(base_bytes) if len(base_bytes) == 67108864 else new_end
     out_vb = bytearray(out_len)
     out_vb[: base["hdr_sz"]] = base_bytes[: base["hdr_sz"]]
     struct.pack_into("<I", out_vb, 24, new_ram_sz)
